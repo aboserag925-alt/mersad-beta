@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مرصاد | القرارات</title>
+<meta name="theme-color" content="#10151b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="stylesheet" href="/decisions.css"></head>
+<body><main>
+<header><h1 id="title">مرصاد</h1><div class="toolbar"><button id="install" type="button" hidden>تثبيت</button><button id="language" type="button">English</button></div></header>
+<p id="intro">قرارات الوكلاء تحت إشرافك</p>
+<form id="connect"><label for="reader" id="readLabel">رمز القراءة</label>
+<input id="reader" type="password" autocomplete="off" required minlength="32" maxlength="128">
+<label for="decider" id="decideLabel">رمز القرار</label>
+<input id="decider" type="password" autocomplete="off" required minlength="32" maxlength="128">
+<button id="go">اتصال</button></form>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="session" hidden><div class="toolbar"><button id="refresh">تحديث</button><button id="disconnect">قطع الاتصال</button></div>
+<h2 id="pendingTitle">الموافقات المعلّقة</h2><div id="pending"></div>
+<button id="more" hidden>المزيد</button><button id="first" hidden>الأحدث</button>
+<h2 id="historyTitle">آخر القرارات المؤكدة</h2><ol id="history"></ol></section>
+</main><script src="/decision-panel.js" defer></script></body></html>

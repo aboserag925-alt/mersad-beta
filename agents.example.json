@@ -1,0 +1,7 @@
+{
+  "agents": [
+    {"name": "Claude", "role": "executor"},
+    {"name": "ChatGPT", "role": "reviewer"},
+    {"name": "Hermes", "role": "messaging"}
+  ]
+}

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mersad-sdk"
+version = "0.3.0b1"
+description = "Client and optional MCP adapter for the self-hosted Mersad approval relay"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp==1.29.0"]
+
+[project.scripts]
+mersad-mcp = "mersad_sdk.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["mersad_sdk*"]

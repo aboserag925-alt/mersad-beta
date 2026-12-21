@@ -1,0 +1,14 @@
+services:
+  mersad:
+    build: .
+    ports:
+      - "127.0.0.1:8874:8874"
+    environment:
+      MERSAD_READ_TOKEN: ${MERSAD_READ_TOKEN:?set MERSAD_READ_TOKEN}
+      MERSAD_WRITE_TOKEN: ${MERSAD_WRITE_TOKEN:?set MERSAD_WRITE_TOKEN}
+      MERSAD_DECISION_TOKEN: ${MERSAD_DECISION_TOKEN:?set MERSAD_DECISION_TOKEN}
+    volumes:
+      - mersad-data:/data
+    restart: unless-stopped
+volumes:
+  mersad-data:
