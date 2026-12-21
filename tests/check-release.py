@@ -34,7 +34,7 @@ def main(directory):
         validate(archive.getnames())
     with zipfile.ZipFile(source[0]) as archive:
         members=validate(archive.namelist())
-        for p in ("mersad/demo_local.py","mersad/server/relay.py","mersad/server/web/manifest.webmanifest","mersad/docs/INTEGRATIONS.md","mersad/tools/device_preflight.py","mersad/docs/DEVICE_ACCEPTANCE.md"):
+        for p in ("mersad/demo_local.py","mersad/server/relay.py","mersad/server/web/manifest.webmanifest","mersad/docs/INTEGRATIONS.md","mersad/tools/device_preflight.py","mersad/docs/TESTING.md"):
             if p not in members:raise SystemExit("Missing release source")
     print("PASS: archive path safety, expected SDK modules and standalone demo; no listed private-data paths")
 
