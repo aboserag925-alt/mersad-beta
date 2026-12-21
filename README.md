@@ -42,7 +42,7 @@ python demo_local.py
 
 Open the displayed loopback URL and use the **disposable demo tokens** shown in the terminal. Three fictional requests are ready for approval, rejection or a written note. No real agent is connected; no action or notification is executed. Stop with Ctrl+C to delete the temporary database. No Tailscale, Docker or dependency installation required for this local demo.
 
-See [release checklist](docs/LAUNCH.md) and [changelog](CHANGELOG.md). This independent public beta is for evaluation. Physical-phone testing and live integrations are not yet verified.
+See the [release status](docs/LAUNCH.md), [how to test it yourself](docs/TESTING.md) and the [changelog](CHANGELOG.md). This independent public beta is for evaluation: physical-phone testing and live integrations are not yet verified.
 
 ## Quick start
 

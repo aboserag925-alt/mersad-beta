@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0-beta.1 — candidate, not released
+## 0.3.0-beta.1 — public beta
 
 - Explicit read, write and human-decision token roles; proxy identity is not authorization.
 - Paginated pending decisions and Arabic/English mobile-friendly PWA.
@@ -10,6 +10,7 @@
 - Automated HTTP, SDK, MCP, browser, Docker/restart, demo and candidate-package checks.
 - Candidate artifacts and SHA-256 checksums prepared in private CI; no publishing automation.
 - Isolated device acceptance report, Windows CI and rollback/migration rehearsal for legacy SQLite history.
+- Public docs: `docs/TESTING.md` replaces the internal device-acceptance notes, and `docs/LAUNCH.md` is now a release-status page.
 
 **Upgrade note:** tokenless tailnet access is removed. Events without historical request digests cannot produce a verified receipt or be safely retried. Start new operations with fresh IDs. The live pilot is not migrated automatically.
 
