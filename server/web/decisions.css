@@ -4,3 +4,6 @@ form,.event{background:#1c222b;border:1px solid #344052;border-radius:14px;paddi
 input,textarea,button{font:inherit;border:1px solid #52627b;border-radius:8px;padding:12px;color:inherit;background:#151c25}button{cursor:pointer;min-height:44px}button:disabled{opacity:.5;cursor:not-allowed}
 .actions button{flex:1;min-width:90px}.approve{background:#166534}.reject{background:#991b1b}.command{background:#1e40af}
 .event p{white-space:pre-wrap;overflow-wrap:anywhere}.event h3{overflow-wrap:anywhere}#status{min-height:1.5em;color:#fbbf24}ol{padding-inline-start:24px;line-height:1.8;overflow-wrap:anywhere}[hidden]{display:none!important}
+.event .meta{font-size:14px;border-inline-start:4px solid #52627b;padding-inline-start:10px}
+.event .severity-high{border-inline-start-color:#f59e0b;color:#fcd34d}
+.event .severity-critical{border-inline-start-color:#ef4444;color:#fca5a5;font-weight:700}
