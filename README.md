@@ -86,7 +86,7 @@ curl -X POST https://YOUR-MACHINE.ts.net:8444/v1/events \
   -d '{"id":"deploy-1","title":"Deploy?","body":"Ship **v2** to production?","approval_ttl":600}'
 ```
 
-`id` is stable: publishing the same id with identical title/body/TTL returns `duplicate: true`; changed content or TTL is rejected with HTTP 409. Legacy unbound requests cannot be reused. Never use one ID for two occurrences. `approval_ttl` (30 to 1800 seconds) turns the event into a decision that expires if you do not answer in time. Event bodies accept light Markdown (`**bold**`, `` `code` ``, line breaks).
+`id` is stable: publishing the same id with identical title/body/TTL returns `duplicate: true`; changed content or TTL is rejected with HTTP 409. Legacy unbound requests cannot be reused. Never use one ID for two occurrences. `approval_ttl` (30 to 1800 seconds) turns the event into a decision that expires if you do not answer in time. Event bodies accept light Markdown (`**bold**`, `` `code` ``, line breaks). Optional `agent` (up to 80 characters) and `severity` (`low`, `normal`, `high`, `critical`) are shown on the decision card with the request time and time remaining; approving a `high` or `critical` request requires a second confirmation tap.
 
 Read decisions back:
 

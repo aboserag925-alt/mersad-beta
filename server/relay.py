@@ -20,8 +20,13 @@ MAX_EVENTS = 20000
 VALID_ID = re.compile(r"[A-Za-z0-9._:-]{1,160}", re.ASCII)
 VALID_TOKEN = re.compile(r"[a-zA-Z0-9_-]{32,128}", re.ASCII)
 
-def request_digest(event_id, title, body, ttl):
-    encoded=json.dumps([event_id,title,body,ttl],ensure_ascii=False,separators=(",",":")).encode("utf-8")
+SEVERITIES = ("low", "normal", "high", "critical")
+
+def request_digest(event_id, title, body, ttl, agent="", severity="normal"):
+    parts=[event_id,title,body,ttl]
+    if agent or severity != "normal":
+        parts += [agent, severity]
+    encoded=json.dumps(parts,ensure_ascii=False,separators=(",",":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"):
@@ -45,6 +50,12 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
         CREATE TABLE IF NOT EXISTS event_requests(event_id TEXT PRIMARY KEY REFERENCES events(id),
           digest TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);""")
+        columns={row[1] for row in conn.execute("PRAGMA table_info(events)")}
+        for name, definition in (("agent","TEXT NOT NULL DEFAULT ''"),
+                                 ("severity","TEXT NOT NULL DEFAULT 'normal'"),
+                                 ("created_at","INTEGER NOT NULL DEFAULT 0")):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE events ADD COLUMN {name} {definition}")
         conn.execute("INSERT OR IGNORE INTO meta VALUES('stream',?)",(uuid4().hex,))
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -111,7 +122,7 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                     stream=c.execute("SELECT value FROM meta WHERE key='stream'").fetchone()[0]
                     head=c.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0]
                     items=[] if after==-1 else [dict(row) for row in c.execute(
-                        "SELECT seq,id,title,body FROM events WHERE seq>? ORDER BY seq LIMIT 20",(after,))]
+                        "SELECT seq,id,title,body,agent,severity,created_at FROM events WHERE seq>? ORDER BY seq LIMIT 20",(after,))]
                     if decider:
                         for event in items:
                             row=c.execute("""SELECT revision,expires FROM approvals a
@@ -170,13 +181,16 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                 with closing(db()) as c:
                     c.execute("BEGIN")
                     stream = c.execute("SELECT value FROM meta WHERE key='stream'").fetchone()[0]
-                    rows = c.execute("""SELECT e.seq,e.id,e.title,e.body,a.revision,a.expires
+                    rows = c.execute("""SELECT e.seq,e.id,e.title,e.body,e.agent,e.severity,
+                        e.created_at,a.revision,a.expires
                         FROM events e JOIN approvals a ON a.event_id=e.id
                         WHERE e.seq>? AND a.expires>? AND NOT EXISTS
                         (SELECT 1 FROM decisions d WHERE d.event_id=e.id)
                         ORDER BY e.seq LIMIT 51""", (after, int(time.time()))).fetchall()
                     events = [{"seq": r["seq"], "id": r["id"], "title": r["title"],
-                        "body": r["body"], "approval": {"revision": r["revision"],
+                        "body": r["body"], "agent": r["agent"], "severity": r["severity"],
+                        "created_at": r["created_at"],
+                        "approval": {"revision": r["revision"],
                         "expires": r["expires"]}} for r in rows[:50]]
                     return self.reply(200, {"stream": stream, "events": events,
                         "next_after": events[-1]["seq"] if len(rows)>50 else None})
@@ -188,9 +202,11 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                 return self.reply(404,{"error":"not_found"})
             if not self.auth(reader):
                 return self.reply(401,{"error":"unauthorized"})
+            query=parse_qs(target.query)
             try:
-                after=int(parse_qs(target.query).get("after",["0"])[0])
-                if not 0 <= after <= 2**63-1:
+                after=int(query.get("after",["0"])[0])
+                recent=int(query["recent"][0]) if "recent" in query else None
+                if not 0 <= after <= 2**63-1 or (recent is not None and not 1 <= recent <= 100):
                     raise ValueError()
             except ValueError:
                 return self.reply(400,{"error":"bad_cursor"})
@@ -198,9 +214,14 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                 with closing(db()) as c:
                     c.execute("BEGIN")
                     stream=c.execute("SELECT value FROM meta WHERE key='stream'").fetchone()[0]
-                    rows=[dict(r) for r in c.execute("""SELECT d.seq,d.event_id,e.title,d.choice,
-                        d.note,d.decided_at FROM decisions d JOIN events e ON e.id=d.event_id
-                        WHERE d.seq>? ORDER BY d.seq LIMIT 50""",(after,))]
+                    if recent is not None:
+                        rows=[dict(r) for r in c.execute("""SELECT d.seq,d.event_id,e.title,d.choice,
+                            d.note,d.decided_at FROM decisions d JOIN events e ON e.id=d.event_id
+                            ORDER BY d.seq DESC LIMIT ?""",(recent,))]
+                    else:
+                        rows=[dict(r) for r in c.execute("""SELECT d.seq,d.event_id,e.title,d.choice,
+                            d.note,d.decided_at FROM decisions d JOIN events e ON e.id=d.event_id
+                            WHERE d.seq>? ORDER BY d.seq LIMIT 50""",(after,))]
                 return self.reply(200,{"stream":stream,"decisions":rows})
             except sqlite3.Error:
                 return self.reply(503,{"error":"unavailable"})
@@ -275,6 +296,12 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                 ttl=data.get("approval_ttl")
                 if "approval_ttl" in data and (not decider or type(ttl) is not int or not 30<=ttl<=1800):
                     raise ValueError()
+                agent=data.get("agent","")
+                severity=data.get("severity","normal")
+                if not (isinstance(agent,str) and len(agent)<=80 and agent==agent.strip()
+                        and severity in SEVERITIES):
+                    raise ValueError()
+                agent.encode("utf-8")
             except (ValueError,UnicodeError):
                 return self.reply(400,{"error":"bad_event"})
             try:
@@ -283,7 +310,7 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                     stream=c.execute("SELECT value FROM meta WHERE key='stream'").fetchone()[0]
                     if expected_stream is not None and expected_stream!=stream:
                         return self.reply(409,{"error":"stream_changed"})
-                    digest=request_digest(i,t,b,ttl)
+                    digest=request_digest(i,t,b,ttl,agent,severity)
                     old=c.execute("""SELECT e.seq,r.digest FROM events e
                         LEFT JOIN event_requests r ON r.event_id=e.id WHERE e.id=?""",(i,)).fetchone()
                     if old:
@@ -296,7 +323,8 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                     if c.execute("SELECT count(*) FROM events").fetchone()[0]>=MAX_EVENTS:
                         c.rollback()
                         return self.reply(507,{"error":"event_store_full"})
-                    seq=c.execute("INSERT INTO events(id,title,body) VALUES(?,?,?)",(i,t,b)).lastrowid
+                    seq=c.execute("INSERT INTO events(id,title,body,agent,severity,created_at) VALUES(?,?,?,?,?,?)",
+                                  (i,t,b,agent,severity,int(time.time()))).lastrowid
                     c.execute("INSERT INTO event_requests VALUES(?,?)",(i,digest))
                     if ttl is not None:
                         c.execute("INSERT INTO approvals(event_id,revision,expires) VALUES(?,?,?)",

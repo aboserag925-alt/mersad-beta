@@ -39,8 +39,13 @@ class Receipt:
     def as_dict(self):
         return asdict(self)
 
-def digest_request(event_id,title,body,approval_ttl):
-    return hashlib.sha256(json.dumps([event_id,title,body,approval_ttl],ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
+SEVERITIES = {"low","normal","high","critical"}
+
+def digest_request(event_id,title,body,approval_ttl,agent="",severity="normal"):
+    parts=[event_id,title,body,approval_ttl]
+    if agent or severity != "normal":
+        parts += [agent,severity]
+    return hashlib.sha256(json.dumps(parts,ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
 
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -90,16 +95,22 @@ class Client:
         except (HTTPException,URLError,OSError) as err:
             raise OSError("Relay transport unavailable") from None
 
-    def _publish(self,event_id,title,body,ttl):
+    def _publish(self,event_id,title,body,ttl,agent="",severity="normal"):
         if not (isinstance(event_id,str) and ID.fullmatch(event_id) and isinstance(title,str) and 0<len(title.strip())<=100 and len(title)<=100
-                and isinstance(body,str) and 0<len(body.strip())<=500 and len(body)<=500):
-            raise ValueError("Invalid event id, title or body")
+                and isinstance(body,str) and 0<len(body.strip())<=500 and len(body)<=500
+                and isinstance(agent,str) and len(agent)<=80 and agent==agent.strip()
+                and severity in SEVERITIES):
+            raise ValueError("Invalid event id, title, body, agent or severity")
         if ttl is not None and (type(ttl) is not int or not 30<=ttl<=1800):
             raise ValueError("Approval TTL must be 30–1800 seconds")
-        digest=digest_request(event_id,title,body,ttl)
+        digest=digest_request(event_id,title,body,ttl,agent,severity)
         stream=self._call("/v1/events?after=-1").get("stream")
         receipt=Receipt(event_id,stream,digest)
         payload={"id":event_id,"title":title,"body":body,"expected_stream":stream}
+        if agent:
+            payload["agent"]=agent
+        if severity != "normal":
+            payload["severity"]=severity
         if ttl is not None:
             payload["approval_ttl"]=ttl
         try:
@@ -115,15 +126,15 @@ class Client:
             raise UncertainDelivery(receipt) from None
         return Receipt(event_id,stream,digest,response["duplicate"])
 
-    def request_approval(self,event_id,title,body,*,ttl=600):
+    def request_approval(self,event_id,title,body,*,ttl=600,agent="",severity="normal"):
         """Request human review only. Never executes or interprets the action."""
         if type(ttl) is not int or not 30<=ttl<=1800:
             raise ValueError("Approval TTL must be 30–1800 seconds")
-        return self._publish(event_id,title,body,ttl)
+        return self._publish(event_id,title,body,ttl,agent,severity)
 
-    def notify(self,event_id,title,body):
+    def notify(self,event_id,title,body,*,agent="",severity="normal"):
         """Store an informational event, not an approval."""
-        return self._publish(event_id,title,body,None)
+        return self._publish(event_id,title,body,None,agent,severity)
 
     def status(self,receipt):
         """A verified result or an explicit error. No implicit approval on failure."""

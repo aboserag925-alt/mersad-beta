@@ -61,6 +61,43 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(self.pending()["events"],[])
         self.assertEqual(self.call("GET","/v1/decisions",READ)[1]["decisions"][0]["choice"],"approve")
 
+    def test_pending_card_metadata_and_validation(self):
+        payload={"id":"meta1","title":"Delete database?","body":"Drop it?",
+                 "approval_ttl":600,"agent":"Mario","severity":"critical"}
+        self.assertEqual(self.call("POST","/v1/events",WRITE,payload)[0],201)
+        ev=self.pending()["events"][0]
+        self.assertEqual(ev["agent"],"Mario")
+        self.assertEqual(ev["severity"],"critical")
+        self.assertGreater(ev["created_at"],0)
+        self.assertLess(ev["created_at"],ev["approval"]["expires"])
+        for bad in ({"severity":"urgent"},{"agent":" x"},{"agent":"x"*81}):
+            self.assertEqual(self.call("POST","/v1/events",WRITE,
+                {"id":"bad"+str(len(str(bad))),"title":"T","body":"B","approval_ttl":600,**bad})[0],400)
+
+    def test_recent_decisions_latest_first_beyond_one_page(self):
+        import sqlite3, time
+        with closing(sqlite3.connect(str(Path(self.tmp.name)/"test.sqlite3"))) as db, db:
+            for i in range(60):
+                db.execute("INSERT INTO events(id,title,body) VALUES(?,?,?)",(f"h{i}",f"T{i}","B"))
+                db.execute("INSERT INTO approvals VALUES(?,?,?)",(f"h{i}","a"*32,int(time.time())+600))
+                db.execute("INSERT INTO decisions(event_id,choice,note,decided_at) VALUES(?,?,?,?)",
+                           (f"h{i}","approve","",int(time.time())))
+        status,feed=self.call("GET","/v1/decisions?recent=50",READ)
+        self.assertEqual(status,200)
+        self.assertEqual(len(feed["decisions"]),50)
+        self.assertEqual(feed["decisions"][0]["event_id"],"h59")
+        self.assertEqual(feed["decisions"][-1]["event_id"],"h10")
+        self.assertEqual(self.call("GET","/v1/decisions?recent=0",READ)[0],400)
+
+    def test_panel_wrong_token_and_danger_confirm_strings(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/decision-panel.js") as response:
+            source=response.read().decode()
+        self.assertIn("الرمز غير صحيح",source)
+        self.assertIn('err.status===401?"badToken"',source)
+        self.assertIn("confirmDanger",source)
+        self.assertIn('["high","critical"].includes(ev.severity)',source)
+        self.assertIn("/v1/decisions?recent=50",source)
+
     def test_tailnet_header_never_authenticates(self):
         h={"Tailscale-User-Login":"example.invalid"}
         for method,path in (("GET","/v1/events"),("GET","/v1/pending"),("GET","/v1/decisions"),("POST","/v1/events"),("POST","/v1/decisions")):
