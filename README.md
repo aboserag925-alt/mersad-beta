@@ -28,7 +28,7 @@ Mersad gives those agents one inbox with one rule: an approval waits for you, an
 
 ## Requirements
 
-- Python 3.10 or newer (tested on 3.12). The relay uses the standard library only, so there is nothing to install.
+- Python 3.10 or newer (tested on 3.10–3.13). The relay uses the standard library only, so there is nothing to install.
 - Tailscale on the machine running the relay and on your phone, with Serve enabled.
 - A current browser on the phone (Safari, Chrome or Firefox) for the decision page.
 
@@ -130,6 +130,17 @@ docker compose up -d
 ```
 
 The container publishes only to `127.0.0.1:8874`, so `tailscale serve` is still the part that puts it on your tailnet.
+
+### Upgrading an existing deployment
+
+The container runs as uid/gid 10001, not root. A `mersad-data` volume created by an earlier image is owned by root, so the new image exits at startup with `sqlite3.OperationalError: unable to open database file`. Fix the volume's ownership once, before starting the new image:
+
+```sh
+docker compose run --rm --user root --entrypoint sh mersad -c "chown -R 10001:10001 /data"
+docker compose up -d --build
+```
+
+A fresh volume needs no extra step.
 
 ## Demo data
 
