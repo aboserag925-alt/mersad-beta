@@ -191,7 +191,7 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                 return self.reply(401,{"error":"unauthorized"})
             try:
                 after=int(parse_qs(target.query).get("after",["0"])[0])
-                if not 0 <= after <= 2**63-1:
+                if not -1 <= after <= 2**63-1:
                     raise ValueError()
             except ValueError:
                 return self.reply(400,{"error":"bad_cursor"})
@@ -199,9 +199,14 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                 with closing(db()) as c:
                     c.execute("BEGIN")
                     stream=c.execute("SELECT value FROM meta WHERE key='stream'").fetchone()[0]
-                    rows=[dict(r) for r in c.execute("""SELECT d.seq,d.event_id,e.title,d.choice,
-                        d.note,d.decided_at FROM decisions d JOIN events e ON e.id=d.event_id
-                        WHERE d.seq>? ORDER BY d.seq LIMIT 50""",(after,))]
+                    columns="d.seq,d.event_id,e.title,d.choice,d.note,d.decided_at"
+                    if after==-1:
+                        # Newest 50 for a fresh panel, returned oldest first so the client resumes from its last seq.
+                        rows=[dict(r) for r in c.execute(f"""SELECT * FROM (SELECT {columns} FROM decisions d
+                            JOIN events e ON e.id=d.event_id ORDER BY d.seq DESC LIMIT 50) ORDER BY seq""")]
+                    else:
+                        rows=[dict(r) for r in c.execute(f"""SELECT {columns} FROM decisions d
+                            JOIN events e ON e.id=d.event_id WHERE d.seq>? ORDER BY d.seq LIMIT 50""",(after,))]
                 return self.reply(200,{"stream":stream,"decisions":rows})
             except sqlite3.Error:
                 return self.reply(503,{"error":"unavailable"})
@@ -251,9 +256,10 @@ def make_server(port, db_path, reader, writer, decider=None, *, bind="127.0.0.1"
                 return self.reply(503,{"error":"unavailable"})
 
         def do_POST(self):
-            if self.path == "/v1/decisions":
+            path=urlsplit(self.path).path
+            if path == "/v1/decisions":
                 return self.record_decision()
-            if self.path!="/v1/events":
+            if path!="/v1/events":
                 return self.reply(404,{"error":"not_found"})
             if not self.auth(writer):
                 return self.reply(401,{"error":"unauthorized"})
