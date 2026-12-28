@@ -9,7 +9,7 @@ import os
 import re
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.request import Request,build_opener,HTTPRedirectHandler,ProxyHandler
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -33,7 +33,8 @@ def publish(base,token,event_id,title,body,*,loopback_test=False,approval_ttl=No
                     headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},
                     data=json.dumps(payload,ensure_ascii=False).encode())
     try:
-        with build_opener(NoRedirect()).open(request,timeout=10) as response:
+        # Never use environment proxies: they would carry the write token.
+        with build_opener(ProxyHandler({}),NoRedirect()).open(request,timeout=10) as response:
             return response.status,json.loads(response.read(8192))
     except HTTPError as e:
         raise RuntimeError(f"Relay rejected event (HTTP {e.code})") from None
