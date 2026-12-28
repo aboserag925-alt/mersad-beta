@@ -162,6 +162,16 @@ class RelayTests(unittest.TestCase):
         finally:
             server.shutdown();server.server_close();thread.join()
 
+    def test_json_replies_disable_content_sniffing(self):
+        req=urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/pending",headers={"Authorization":"Bearer "+READ})
+        with urllib.request.urlopen(req) as response:
+            self.assertEqual(response.headers["X-Content-Type-Options"],"nosniff")
+        req=urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/pending")
+        with self.assertRaises(urllib.error.HTTPError) as result:
+            urllib.request.urlopen(req)
+        self.assertEqual(result.exception.code,401)
+        self.assertEqual(result.exception.headers["X-Content-Type-Options"],"nosniff")
+
     def test_static_page_and_csp(self):
         for path in ("/decisions","/decisions.css","/decision-panel.js","/manifest.webmanifest","/sw.js"):
             with urllib.request.urlopen(f"http://127.0.0.1:{self.port}"+path) as response:
