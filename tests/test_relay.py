@@ -95,6 +95,29 @@ class RelayTests(unittest.TestCase):
     def test_invalid_cursors(self):
         for cursor in ("-1","bad",str(2**63)):
             self.assertEqual(self.call("GET","/v1/pending?after="+cursor,READ)[0],400)
+        for cursor in ("-2","bad",str(2**63)):
+            self.assertEqual(self.call("GET","/v1/decisions?after="+cursor,READ)[0],400)
+
+    def test_post_routes_ignore_query_string(self):
+        self.assertEqual(self.call("POST","/v1/events?retry=1",WRITE,{"id":"q1","title":"Deploy?","body":"Ship it?","approval_ttl":600})[0],201)
+        self.assertEqual(self.call("POST","/v1/decisions?retry=1",DECIDE,self.decision())[0],201)
+        self.assertEqual(self.call("GET","/v1/decisions",READ)[1]["decisions"][0]["choice"],"approve")
+
+    def test_decision_history_starts_with_newest(self):
+        for i in range(55):
+            self.event("d"+str(i))
+            self.assertEqual(self.call("POST","/v1/decisions",DECIDE,self.decision())[0],201)
+        _,oldest=self.call("GET","/v1/decisions?after=0",READ)
+        self.assertEqual(oldest["decisions"][0]["event_id"],"d0")
+        self.assertEqual(len(oldest["decisions"]),50)
+        _,newest=self.call("GET","/v1/decisions?after=-1",READ)
+        self.assertEqual([d["event_id"] for d in newest["decisions"]][-1],"d54")
+        self.assertEqual(newest["decisions"][0]["event_id"],"d5")
+        self.assertEqual(len(newest["decisions"]),50)
+        seqs=[d["seq"] for d in newest["decisions"]]
+        self.assertEqual(seqs,sorted(seqs))
+        _,after=self.call("GET","/v1/decisions?after="+str(seqs[-1]),READ)
+        self.assertEqual(after["decisions"],[])
 
     def test_duplicate_and_conflicting_decisions(self):
         self.event(); payload=self.decision()
@@ -161,6 +184,16 @@ class RelayTests(unittest.TestCase):
                 self.assertEqual(result.exception.code,404)
         finally:
             server.shutdown();server.server_close();thread.join()
+
+    def test_json_replies_disable_content_sniffing(self):
+        req=urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/pending",headers={"Authorization":"Bearer "+READ})
+        with urllib.request.urlopen(req) as response:
+            self.assertEqual(response.headers["X-Content-Type-Options"],"nosniff")
+        req=urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/pending")
+        with self.assertRaises(urllib.error.HTTPError) as result:
+            urllib.request.urlopen(req)
+        self.assertEqual(result.exception.code,401)
+        self.assertEqual(result.exception.headers["X-Content-Type-Options"],"nosniff")
 
     def test_static_page_and_csp(self):
         for path in ("/decisions","/decisions.css","/decision-panel.js","/manifest.webmanifest","/sw.js"):

@@ -59,7 +59,7 @@ async function refresh(){
   const page=await request("/v1/pending?after="+after,reader);
   if(g!==generation)return;
   if(stream&&stream!==page.stream){after=0;history=[];historyCursor=0;drafts.clear();stream=page.stream;events=[];next=null;render();return;}
-  const feed=await request("/v1/decisions?after="+historyCursor,reader);
+  const feed=await request("/v1/decisions?after="+(historyCursor||-1),reader);
   if(g!==generation)return;
   if(feed.stream!==page.stream){stream="";after=0;history=[];historyCursor=0;events=[];next=null;drafts.clear();render();return;}
   stream=page.stream;events=page.events;next=page.next_after;
